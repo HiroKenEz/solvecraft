@@ -3818,8 +3818,10 @@ pub(crate) fn commit_rename(app: &mut SolveApp, r: &Rename) -> Result<(), String
     }
     let result = match &r.what {
         RenameWhat::Body(old) => {
-            // The command renames the body where it is hidden or locked too.
-            app.run_heavy("body.rename", json!({ "body": old, "name": name })).map(|_| ())
+            // The command renames the body where it is hidden or locked too. As a list of one,
+            // a name another body has takes the next free number, as for several bodies and for
+            // a component: `White` → `White (2)` (#25147).
+            app.run_heavy("body.rename", json!({ "bodies": [old], "name": name })).map(|_| ())
         }
         RenameWhat::Bodies(list) => app.run_heavy("body.rename", json!({ "bodies": list, "name": name })).map(|_| ()),
         RenameWhat::Feature(f) => app.run("timeline.rename", json!({ "feature": f, "name": name })).map(|_| ()),

@@ -290,6 +290,45 @@ fn a_component_renamed_to_a_taken_name_takes_the_next_number() {
     assert_eq!(name_of(&h, a), "Base");
 }
 
+/// Renaming one body to a name another body has takes the next free number, as a component's
+/// rename does, wherever the other body sits in the Browser (#25147); one Undo puts it back.
+#[test]
+fn a_body_renamed_to_a_taken_name_takes_the_next_number() {
+    let mut h = Harness::new();
+    for (name, x) in [("One", 0), ("Two", 20), ("Three", 40)] {
+        h.app.run("solid.box", json!({"length":10,"width":10,"height":10,"corner":[x,0,0],"operation":"new_body","body_name":name})).unwrap();
+    }
+    h.app.run("browser.group", json!({"component":0,"folder":"bodies","items":["One"],"name":"Group"})).unwrap();
+    let names = |h: &Harness| {
+        let mut n: Vec<String> = h.app.session.model.state().bodies.iter().map(|b| b.name.clone()).collect();
+        n.sort();
+        n
+    };
+    let rename = |h: &mut Harness, old: &str, text: &str| {
+        let r = crate::context_menu::Rename {
+            what: crate::context_menu::RenameWhat::Body(old.into()),
+            text: text.into(),
+            at: egui::Pos2::ZERO,
+            focused: false,
+            inline: true,
+            inline_id: None,
+            session: h.app.session.uid,
+        };
+        crate::context_menu::commit_rename(&mut h.app, &r).unwrap();
+    };
+    rename(&mut h, "One", "White");
+    rename(&mut h, "Two", "White");
+    assert_eq!(names(&h), ["Three", "White", "White (2)"], "the grouped body's name is taken too");
+    rename(&mut h, "Three", "White");
+    assert_eq!(names(&h), ["White", "White (2)", "White (3)"]);
+    rename(&mut h, "White (2)", "White (2)");
+    assert_eq!(names(&h), ["White", "White (2)", "White (3)"], "its own name is not taken");
+    rename(&mut h, "White (3)", "Black");
+    assert_eq!(names(&h), ["Black", "White", "White (2)"], "a free name stays as typed");
+    h.app.run("edit.undo", json!({})).unwrap();
+    assert_eq!(names(&h), ["White", "White (2)", "White (3)"], "one Undo per rename");
+}
+
 #[test]
 fn folder_visibility_target_clears_when_the_user_moves_on() {
     for action in ["body click", "selection command", "empty click", "escape", "design tab", "model edit", "tool"] {
